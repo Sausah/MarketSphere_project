@@ -1,0 +1,36 @@
+{
+  "name": "marketsphere",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MarketSphere - Advanced Multi-Vendor E-Commerce Marketplace Monorepo",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@marketsphere/api",
+    "dev:web": "npm run dev --workspace=@marketsphere/web",
+    "build": "npm run build --workspace=@marketsphere/shared && npm run build --workspace=@marketsphere/db && npm run build --workspace=@marketsphere/api && npm run build --workspace=@marketsphere/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace=@marketsphere/db",
+    "db:migrate": "npm run db:migrate --workspace=@marketsphere/db",
+    "db:studio": "npm run db:studio --workspace=@marketsphere/db"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "eslint": "^9.22.0",
+    "eslint-config-prettier": "^10.1.1",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  }
+}

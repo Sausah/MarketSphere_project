@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: marketsphere-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketsphere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-marketsphere_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-marketsphere}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-marketsphere} -d ${POSTGRES_DB:-marketsphere}',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: marketsphere-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ai:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/ai/Dockerfile
+    container_name: marketsphere-ai
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_REQUIRE_HUMAN_APPROVAL: ${AI_REQUIRE_HUMAN_APPROVAL:-true}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-marketsphere}:${POSTGRES_PASSWORD:-marketsphere_dev_password}@postgres:5432/${POSTGRES_DB:-marketsphere}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '${AI_PORT:-8000}:8000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: marketsphere-api
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      API_PORT: 4000
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-marketsphere}:${POSTGRES_PASSWORD:-marketsphere_dev_password}@postgres:5432/${POSTGRES_DB:-marketsphere}?schema=public
+      REDIS_URL: redis://redis:6379
+      AI_SERVICE_URL: http://ai:8000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace-with-strong-dev-access-secret-min-32-chars}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-replace-with-strong-dev-refresh-secret-min-32-chars}
+      WEBHOOK_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-replace-with-dev-webhook-secret-min-32chars}
+    ports:
+      - '${API_PORT:-4000}:4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai:
+        condition: service_started
+
+  web:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+        NEXT_PUBLIC_AI_URL: ${NEXT_PUBLIC_AI_URL:-http://localhost:8000}
+    container_name: marketsphere-web
+    ports:
+      - '3000:3000'
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:
